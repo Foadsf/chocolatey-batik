@@ -1,35 +1,43 @@
 $ErrorActionPreference = 'Stop'
 
-$packageName = 'batik'
-$url = 'https://dlcdn.apache.org/xmlgraphics/batik/binaries/batik-bin-1.18.zip'
-$checksum = '5E05B2FBCCB0A60145A30DCC2CA0AE7DC31BB23775BF4CD4E43CF18CFF13B25D65F2B57143EAFDA5FBA53CD15B9F5E18FBFD7E5ABA65C115FD74C8BCD21CDF8D'
-$checksumType = 'sha512'
-
-# Determine installation directory
-function Get-ProgramFilesDirectory {
-  if ($ENV:Processor_Architecture -eq "AMD64") {
-    (Get-Item "Env:ProgramFiles(x86)").Value
-  }
-  else {
-    (Get-Item "Env:ProgramFiles").Value
-  }
-}
-
-$installDir = Join-Path (Get-ProgramFilesDirectory) 'Apache Batik'
-
-# Create install directory if it doesn't exist
-if (-not (Test-Path $installDir)) {
-  New-Item -ItemType Directory -Path $installDir -Force | Out-Null
-}
+$packageName = 'ApacheBatik'
+$toolsDir = Split-Path -Parent $MyInvocation.MyCommand.Definition
+$batikVersion = '1.20'
+$url = "https://dlcdn.apache.org/xmlgraphics/batik/binaries/batik-bin-$batikVersion.zip"
+$checksum = '2557BE6C7C534FF266C7A5EF8FC15DA70F84F8C7D6B10DC65C31E4077403FCC1320F0923B06A0C21A86A296EB7C82A62C432B4C81E5841A48235D82742B0155D'
 
 $packageArgs = @{
-  packageName   = $packageName
-  unzipLocation = $installDir
-  url           = $url
-  checksum      = $checksum
-  checksumType  = $checksumType
+    packageName   = $packageName
+    unzipLocation = $toolsDir
+    url           = $url
+    checksum      = $checksum
+    checksumType  = 'sha512'
 }
 
 Install-ChocolateyZipPackage @packageArgs
 
-Write-Host "Apache Batik has been installed to $installDir"
+$batikDir = Join-Path $toolsDir "batik-$batikVersion"
+if (-not (Test-Path -LiteralPath $batikDir)) {
+    throw "Expected extracted directory '$batikDir' not found."
+}
+
+$tools = @(
+    'batik-rasterizer',
+    'batik-slideshow',
+    'batik-squiggle',
+    'batik-svgpp',
+    'batik-ttf2svg'
+)
+
+foreach ($tool in $tools) {
+    $jarName = "$tool-$batikVersion.jar"
+    $jarPath = Join-Path $batikDir $jarName
+    if (Test-Path -LiteralPath $jarPath) {
+        $batPath = Join-Path $toolsDir "$tool.bat"
+        $batContent = "@echo off`r`njava -jar `"%~dp0batik-$batikVersion\$jarName`" %*`r`n"
+        Set-Content -LiteralPath $batPath -Value $batContent -Encoding ASCII
+        Install-BinFile -Name $tool -Path $batPath
+    }
+}
+
+Write-Host "Apache Batik $batikVersion has been installed to $batikDir"
